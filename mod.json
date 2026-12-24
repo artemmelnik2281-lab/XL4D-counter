@@ -1,0 +1,45 @@
+{
+    "geode": "5.11.2",
+    "gd": {
+        "win": "2.2081",
+        "android": "2.2081",
+        "mac": "2.2081",
+        "ios": "2.2081"
+    },
+    "id": "autodeco.fwc",
+    "name": "XL4D Counter",
+    "version": "v2.0.0",
+    "developer": "you",
+    "description": "Record a macro, replay it and measure the frame window of every click and release.",
+    "resources": {
+        "files": ["resources/*.wav"]
+    },
+    "dependencies": {
+        "geode.node-ids": ">=v1.0.0"
+    },
+    "settings": {
+        "max-offset": {
+            "type": "int",
+            "name": "Search range (frames each way)",
+            "description": "Bigger finds wider windows but analysis takes longer.",
+            "default": 8,
+            "min": 2,
+            "max": 30
+        },
+        "horizon": {
+            "type": "int",
+            "name": "Survive after next input (frames)",
+            "description": "240 frames = 1 second.",
+            "default": 120,
+            "min": 12,
+            "max": 720
+        },
+        "tight": {
+            "type": "int",
+            "name": "Tight window (frames)",
+            "default": 3,
+            "min": 1,
+            "max": 10
+        }
+    }
+}
