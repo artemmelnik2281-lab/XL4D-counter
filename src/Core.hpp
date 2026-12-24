@@ -71,7 +71,9 @@ struct Macro {
 //   1. baseline: the unchanged macro, to see how far it survives
 //   2. for every input, earlier and then later: offsets 1, 2, 3, 4, then the limit of
 //      the search, and a halving search between the last pass and the first fail
-//   3. a very small window is confirmed by replaying the unchanged input
+//   3. in ship, UFO, wave and swing a moved input changes the path for good, so before
+//      an offset counts as failed the following inputs are adjusted like a player would
+//   4. a very small window is confirmed by replaying the unchanged input
 class Analyzer {
 public:
     void start(Macro const& macro, int horizon, int maxOffset) {
@@ -115,7 +117,8 @@ public:
     int shift() const { return m_baseline ? m_shift : m_bestShift; }
 
     // survived: reached target() or finished the level. step: where it ended.
-    void report(bool survived, int step) {
+    // flying: the player was a ship, UFO, wave or swing when it died.
+    void report(bool survived, int step, bool flying = false) {
         if (m_done) return;
         if (m_baseline) {
             int reached = survived ? m_target : step - m_shift;
@@ -138,6 +141,12 @@ public:
             // if the unchanged input dies too, the small window was not caused by this input
             return commit(survived);
         }
+        if (!survived && flying) {
+            // far enough behind the next input: whatever happens later is correctable
+            if (step >= m_short) survived = true;
+            // the death came late enough for the following inputs to prevent it: try that
+            else if (step > m_repairFrom && retry()) return;
+        }
         int tried = std::abs(m_offset);
         (survived ? m_good : m_bad) = tried;
         if (!m_bad) {
@@ -156,33 +165,69 @@ private:
         return copy;
     }
 
-    bool allowed(int offset) const {
-        if (std::abs(offset) > m_max) return false;
+    // how the following inputs of the same button follow the moved one,
+    // as multiples of its offset: the next one, the one after, all the others
+    static constexpr int VARIANTS = 6;
+    static constexpr int PLANS[VARIANTS][2] = {
+        {0, 0},  // only the input itself
+        {1, 0},  // same hold length
+        {2, 0},  // hold longer or shorter to get back on the path
+        {1, 1},  // the whole tap pattern moved
+        {1, 2},
+        {-1, 0},
+    };
+
+    // builds m_trial for an offset, false if that would put inputs out of order
+    bool arrange(int offset, int variant) {
         auto const& in = m_base[m_index];
-        int step = in.step + offset;
-        if (step < 0) return false;
-        // inputs of one button keep their order
+        if (in.step + offset < 0) return false;
+        m_trial = m_base;
+        m_trial[m_index].step = in.step + offset;
+        m_lastMoved = std::max(in.step, in.step + offset);
+        m_repairFrom = 1 << 30;
+        int partner = 0, previous = -1;
         for (size_t k = 0; k < m_base.size(); ++k) {
             auto const& other = m_base[k];
-            if (k == m_index || other.button != in.button || other.player1 != in.player1) continue;
-            if (k < m_index && step <= other.step) return false;
-            if (k > m_index && step >= other.step) return false;
+            if (other.button != in.button || other.player1 != in.player1) continue;
+            if (k > m_index) {
+                int which = partner++;
+                int by = which < 2 ? PLANS[variant][which] * offset : 0;
+                m_trial[k].step = other.step + by;
+                if (by) m_lastMoved = std::max(m_lastMoved, m_trial[k].step);
+                // could a later variant still change anything before the death?
+                if (which == 0) m_repairFrom = std::min(other.step, other.step - 2 * std::abs(offset));
+            }
+            if (m_trial[k].step <= previous) return false;
+            previous = m_trial[k].step;
         }
         return true;
     }
 
-    void prepare(int offset) {
+    bool allowed(int offset) {
+        if (std::abs(offset) > m_max) return false;
+        for (int v = 0; v < VARIANTS; ++v)
+            if (arrange(offset, v)) return true;
+        return false;
+    }
+
+    bool prepare(int offset, int variant = 0) {
+        while (variant < VARIANTS && !arrange(offset, variant)) ++variant;
+        if (variant >= VARIANTS) return false;
         m_offset = offset;
-        auto const& in = m_base[m_index];
-        m_trial = m_base;
-        m_trial[m_index].step = in.step + offset;
+        m_variant = variant;
         std::stable_sort(m_trial.begin(), m_trial.end(), [](auto const& a, auto const& b) { return a.step < b.step; });
         // judge shortly after the following input, so one input is measured at a time
+        auto const& in = m_base[m_index];
         int after = std::max(in.step, in.step + offset);
         for (auto const& other : m_base)
             if (other.step > in.step) { after = std::max(after, other.step); break; }
-        m_target = std::min(after + m_horizon, std::max(m_reach - 1, in.step + 1));
+        int end = std::max(m_reach - 1, in.step + 1);
+        m_short = std::min(std::max(after + std::min(m_horizon, 60), m_lastMoved + 30), end);
+        m_target = variant ? m_short : std::min(after + m_horizon, end);
+        return true;
     }
+
+    bool retry() { return m_offset && prepare(m_offset, m_variant + 1); }
 
     void beginInput() {
         // inputs at or after the death of the baseline cannot be measured
@@ -214,7 +259,8 @@ private:
         m_high = m_good;
         if (m_high - m_low + 1 <= 3) {
             m_check = true;
-            return prepare(0);
+            prepare(0);
+            return;
         }
         commit(true);
     }
@@ -236,6 +282,7 @@ private:
     bool m_baseline = true, m_done = true, m_limited = false, m_imported = false;
     bool m_check = false;
     int m_direction = -1, m_good = 0, m_bad = 0, m_limit = 0;
+    int m_variant = 0, m_short = 0, m_lastMoved = 0, m_repairFrom = 0;
     int m_try = 0, m_shift = 0, m_bestShift = 0, m_bestReach = -1;
 };
 

@@ -64,6 +64,7 @@ struct Bot {
     bool safe = false;      // the bot played in this attempt: do not save progress
     bool died = false, completed = false, trialReady = false, loadedCheckpoint = false;
     int deathStep = 0;
+    bool deathFlying = false;
     std::map<CheckpointObject*, Saved> checkpoints;
 } g;
 
@@ -549,7 +550,7 @@ class $modify(GJBaseGameLayer) {
             bool failed = g.died && g.deathStep < target;
             bool passed = !failed && (g.completed || g.step >= target);
             if (failed || passed) {
-                g.analyzer.report(passed, failed ? g.deathStep : g.step);
+                g.analyzer.report(passed, failed ? g.deathStep : g.step, failed && g.deathFlying);
                 g.trialReady = false;
             } else if (g.step == before) {
                 break; // the level is not moving yet, continue next frame
@@ -660,6 +661,7 @@ class $modify(FWCPlayLayer, PlayLayer) {
             if (!g.died) {
                 g.died = true;
                 g.deathStep = g.step;
+                g.deathFlying = player && (player->m_isShip || player->m_isBird || player->m_isDart || player->m_isSwing);
             }
             return;
         }

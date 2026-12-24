@@ -8,7 +8,7 @@
     },
     "id": "autodeco.fwc",
     "name": "XL4D Counter",
-    "version": "v2.2.0",
+    "version": "v2.3.0",
     "developer": "you",
     "description": "Record a macro, replay it and measure the frame window of every click and release.",
     "resources": {
