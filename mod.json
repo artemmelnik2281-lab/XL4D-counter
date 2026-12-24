@@ -8,16 +8,24 @@
     },
     "id": "autodeco.fwc",
     "name": "XL4D Counter",
-    "version": "v2.1.0",
+    "version": "v2.2.0",
     "developer": "you",
     "description": "Record a macro, replay it and measure the frame window of every click and release.",
     "resources": {
-        "files": ["resources/*.wav"]
+        "files": [
+            "resources/*.wav"
+        ]
     },
     "dependencies": {
         "geode.node-ids": ">=v1.0.0"
     },
     "settings": {
+        "theme": {
+            "type": "rgb",
+            "name": "Design color",
+            "description": "Color of the XL4D menu and the analysis screen.",
+            "default": "#ff2a2a"
+        },
         "max-offset": {
             "type": "int",
             "name": "Search range (frames each way)",

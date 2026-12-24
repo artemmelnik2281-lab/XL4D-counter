@@ -86,6 +86,13 @@ void playWindowSound(fwc::Input const& in) {
     FMODAudioEngine::sharedEngine()->playEffect(string::pathToString(file), pitch, 0.f, 1.f);
 }
 
+// the design colour chosen in the settings, and darker shades of it for the backgrounds
+ccColor3B theme() { return Mod::get()->getSettingValue<ccColor3B>("theme"); }
+ccColor4F shade(float k, float alpha = 1.f) {
+    auto c = theme();
+    return {c.r / 255.f * k, c.g / 255.f * k, c.b / 255.f * k, alpha};
+}
+
 bool overlayOn() { return Mod::get()->getSavedValue<bool>("overlay", true); }
 
 // geode/mods/fwcounter/macros in the game's save folder
@@ -255,10 +262,12 @@ class Overlay : public CCNode {
     CCLabelBMFont* m_mode = nullptr;
     CCNode* m_panel = nullptr;
     CCDrawNode* m_bar = nullptr;
+    ccColor3B m_panelColor = {0, 0, 0};
     CCLabelBMFont* m_percent = nullptr;
     CCLabelBMFont* m_detail = nullptr;
 
     void makePanel(CCSize size) {
+        m_panelColor = theme();
         m_panel = CCNode::create();
         m_panel->setPosition({size.width / 2, size.height / 2});
         this->addChild(m_panel);
@@ -271,9 +280,9 @@ class Overlay : public CCNode {
             return node;
         };
         float barW = size.width * .7f;
-        box({.045f, .05f, .085f, .94f}, size.width, size.height, {-size.width / 2, -size.height / 2});
-        box({.16f, .18f, .26f, 1.f}, barW, 22, {-barW / 2, -30});
-        m_bar = box({.31f, .86f, .43f, 1.f}, barW, 22, {-barW / 2, -30});
+        box(shade(.1f, .96f), size.width, size.height, {-size.width / 2, -size.height / 2});
+        box(shade(.3f), barW, 22, {-barW / 2, -30});
+        m_bar = box(shade(1.f), barW, 22, {-barW / 2, -30});
         auto text = [&](char const* font, float scale, float y) {
             auto l = CCLabelBMFont::create("", font);
             l->setScale(scale);
@@ -281,7 +290,9 @@ class Overlay : public CCNode {
             m_panel->addChild(l);
             return l;
         };
-        text("goldFont.fnt", 1.1f, 80)->setString("Analysis");
+        auto title = text("bigFont.fnt", 1.f, 80);
+        title->setString("ANALYSIS");
+        title->setColor(theme());
         m_percent = text("bigFont.fnt", 1.2f, 30);
         m_detail = text("chatFont.fnt", .9f, -55);
     }
@@ -330,6 +341,11 @@ public:
         auto pl = PlayLayer::get();
         // nothing is shown until a macro is played (recording only has a small mark)
         this->setVisible(analyzing || counter || g.mode == Mode::Record);
+        auto color = theme();
+        if (color.r != m_panelColor.r || color.g != m_panelColor.g || color.b != m_panelColor.b) {
+            m_panel->removeFromParent();
+            makePanel(CCDirector::get()->getWinSize());
+        }
         m_panel->setVisible(analyzing);
         for (auto label : m_bins) label->setVisible(counter);
         for (auto label : {m_ms, m_hz, m_top, m_name, m_bottom}) label->setVisible(counter);
@@ -868,8 +884,13 @@ class FWCPopup : public Popup {
         return node;
     }
 
-    static constexpr ccColor4F CARD = {0.085f, 0.095f, 0.15f, 1.f};
-    static constexpr ccColor4F ACTIVE = {0.10f, 0.33f, 0.36f, 1.f};
+    ccColor3B m_used = {0, 0, 0}; // the colour the menu was built with
+
+    // redraw when the colour was changed in the settings opened above the menu
+    void watchColor(float) {
+        auto c = theme();
+        if (c.r != m_used.r || c.g != m_used.g || c.b != m_used.b) build();
+    }
 
     void box(CCPoint pos, float w, float h, ccColor4F color) {
         auto node = rect(w, h, color);
@@ -893,7 +914,8 @@ class FWCPopup : public Popup {
               bool active = false) {
         auto node = CCNode::create();
         node->setContentSize({w, h});
-        node->addChild(rect(w, h, active ? ACTIVE : CARD));
+        node->addChild(rect(w, h, shade(active ? .65f : .22f)));
+        node->addChild(rect(3, h, shade(1.f)));
         if (*hint) {
             text(node, title, "bigFont.fnt", .36f, {9, h - 13}, 0.f, w - 16);
             auto sub = text(node, hint, "chatFont.fnt", .45f, {9, 10}, 0.f, w - 16);
@@ -907,6 +929,7 @@ class FWCPopup : public Popup {
     }
 
     void build() {
+        m_used = theme();
         m_content->removeAllChildren();
         m_tiles->removeAllChildren();
         auto const& inputs = g.saved.inputs;
@@ -924,8 +947,9 @@ class FWCPopup : public Popup {
         float const tileW = (chartX - 5 - 14 - 5) / 2;
         float const second = 14 + tileW + 5;
 
-        box({0, -m_offset}, W, m_height, {0.045f, 0.05f, 0.085f, 0.98f});
-        text(m_content, "XL4D COUNTER", "bigFont.fnt", .6f, {14, 261}, 0.f, W / 2 - 20);
+        box({0, -m_offset}, W, m_height, shade(.09f, .98f));
+        text(m_content, "XL4D COUNTER", "bigFont.fnt", .6f, {14, 261}, 0.f, W / 2 - 20)->setColor(theme());
+        box({14, 233}, W - 28, 2, shade(1.f));
         text(m_content, "any level length | 240 FPS", "chatFont.fnt", .5f, {14, 244})->setOpacity(150);
         auto pl = PlayLayer::get();
         std::string name = pl ? std::string(pl->m_level->m_levelName.c_str()) : "";
@@ -942,7 +966,7 @@ class FWCPopup : public Popup {
         tile("SETTINGS", "search range and more", {second, 59}, tileW, 40, menu_selector(FWCPopup::onSettings));
 
         // frame window chart
-        box({chartX, 59}, chartW, 169, CARD);
+        box({chartX, 59}, chartW, 169, shade(.22f));
         text(m_content, "FRAME WINDOWS", "bigFont.fnt", .27f, {chartX + 8, 217});
         int const values[7] = {windows[1], windows[2], windows[3], windows[4], windows[5] + windows[6],
                                windows[7] + windows[8], windows[9]};
@@ -955,12 +979,12 @@ class FWCPopup : public Popup {
         for (int i = 0; i < 7; ++i) {
             float y = 194 - i * 21;
             text(m_content, names[i], "bigFont.fnt", .26f, {chartX + 26, y}, 1.f);
-            box({chartX + 31, y - 3}, chartW - 60, 6, {0.16f, 0.18f, 0.26f, 1.f});
+            box({chartX + 31, y - 3}, chartW - 60, 6, shade(.4f));
             if (values[i]) box({chartX + 31, y - 3}, std::max(2.f, (chartW - 60) * values[i] / top), 6, colors[i]);
             text(m_content, std::to_string(values[i]), "bigFont.fnt", .26f, {chartX + chartW - 5, y}, 1.f, 22);
         }
 
-        box({14, 36}, W - 28, 18, {0.11f, 0.13f, 0.21f, 1.f});
+        box({14, 36}, W - 28, 18, shade(.3f));
         auto status = inputs.empty() ? std::string("No macro yet: press RECORD and play")
                                      : fmt::format("{} of {} clicks counted", counted, inputs.size());
         text(m_content, status, "chatFont.fnt", .55f, {W / 2, 45}, .5f);
@@ -1005,6 +1029,7 @@ class FWCPopup : public Popup {
             m_buttonMenu->setZOrder(3);
         }
         build();
+        this->schedule(schedule_selector(FWCPopup::watchColor), .2f);
         return true;
     }
 
