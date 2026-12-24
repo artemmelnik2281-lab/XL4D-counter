@@ -270,9 +270,10 @@ class Overlay : public CCNode {
             m_panel->addChild(node);
             return node;
         };
-        box({0.f, 0.f, 0.f, .82f}, 260, 110, {-130, -55});
-        box({.24f, .24f, .27f, 1.f}, 220, 14, {-110, -20});
-        m_bar = box({.31f, .86f, .43f, 1.f}, 220, 14, {-110, -20});
+        float barW = size.width * .7f;
+        box({.045f, .05f, .085f, .94f}, size.width, size.height, {-size.width / 2, -size.height / 2});
+        box({.16f, .18f, .26f, 1.f}, barW, 22, {-barW / 2, -30});
+        m_bar = box({.31f, .86f, .43f, 1.f}, barW, 22, {-barW / 2, -30});
         auto text = [&](char const* font, float scale, float y) {
             auto l = CCLabelBMFont::create("", font);
             l->setScale(scale);
@@ -280,9 +281,9 @@ class Overlay : public CCNode {
             m_panel->addChild(l);
             return l;
         };
-        text("goldFont.fnt", .6f, 38)->setString("Analysis");
-        m_percent = text("bigFont.fnt", .55f, 12);
-        m_detail = text("chatFont.fnt", .55f, -37);
+        text("goldFont.fnt", 1.1f, 80)->setString("Analysis");
+        m_percent = text("bigFont.fnt", 1.2f, 30);
+        m_detail = text("chatFont.fnt", .9f, -55);
     }
 
     CCLabelBMFont* make(char const* font, float scale, CCPoint pos, CCPoint anchor) {
@@ -340,7 +341,7 @@ public:
             m_bar->setScaleX(done);
             auto detail = g.analyzer.baseline() ? std::string("checking the macro...")
                                                 : fmt::format("input {} of {}", std::min(g.analyzer.index() + 1, g.analyzer.count()), g.analyzer.count());
-            m_detail->setString((detail + "   (pause to stop)").c_str());
+            m_detail->setString((detail + "   (pause or Back to stop)").c_str());
         }
 
         std::string mode;
@@ -842,8 +843,13 @@ class FWCPopup : public Popup {
     async::TaskHolder<file::PickResult> m_picker;
     CCLabelBMFont* m_speed = nullptr;
 
+    CCNode* m_root = nullptr;
     CCNode* m_content = nullptr;
     CCMenu* m_tiles = nullptr;
+    // size of the window in layout units, and the margin left below and above the layout
+    float m_width = 420.f;
+    float m_height = 280.f;
+    float m_offset = 0.f;
 
     void stepSpeed(int dir) {
         int n = std::size(SPEEDS), i = 0;
@@ -912,28 +918,32 @@ class FWCPopup : public Popup {
             ++windows[std::min(in.window, 9)];
         }
 
-        box({0, 0}, 420, 280, {0.045f, 0.05f, 0.085f, 0.98f});
-        box({14, 236}, 34, 34, {0.10f, 0.45f, 0.50f, 1.f});
-        text(m_content, "XL", "bigFont.fnt", .5f, {31, 254}, .5f);
-        text(m_content, "XL4D COUNTER", "bigFont.fnt", .5f, {56, 261}, 0.f, 190);
-        text(m_content, "any level length | 240 FPS", "chatFont.fnt", .5f, {56, 244})->setOpacity(150);
+        float const W = m_width;
+        float const chartW = std::clamp(W * .32f, 122.f, 190.f);
+        float const chartX = W - 14 - chartW;
+        float const tileW = (chartX - 5 - 14 - 5) / 2;
+        float const second = 14 + tileW + 5;
+
+        box({0, -m_offset}, W, m_height, {0.045f, 0.05f, 0.085f, 0.98f});
+        text(m_content, "XL4D COUNTER", "bigFont.fnt", .6f, {14, 261}, 0.f, W / 2 - 20);
+        text(m_content, "any level length | 240 FPS", "chatFont.fnt", .5f, {14, 244})->setOpacity(150);
         auto pl = PlayLayer::get();
         std::string name = pl ? std::string(pl->m_level->m_levelName.c_str()) : "";
-        text(m_content, name, "bigFont.fnt", .35f, {374, 261}, 1.f, 110);
-        text(m_content, fmt::format("{} clicks", inputs.size()), "chatFont.fnt", .5f, {374, 244}, 1.f)->setOpacity(150);
+        text(m_content, name, "bigFont.fnt", .35f, {W - 46, 261}, 1.f, W / 2 - 60);
+        text(m_content, fmt::format("{} clicks", inputs.size()), "chatFont.fnt", .5f, {W - 46, 244}, 1.f)->setOpacity(150);
 
-        tile("RECORD", "play it from the start", {14, 188}, 130, 40, menu_selector(FWCPopup::onRecord), g.mode == Mode::Record);
-        tile("ANALYZE", "measures every click", {149, 188}, 130, 40, menu_selector(FWCPopup::onAnalyze));
-        tile("PLAYBACK", "counter, marks, sounds", {14, 145}, 130, 40, menu_selector(FWCPopup::onPlay), g.mode == Mode::Play);
-        tile("STOP", "turn the bot off", {149, 145}, 130, 40, menu_selector(FWCPopup::onStop));
-        tile("MY MACROS", "load a saved one", {14, 102}, 130, 40, menu_selector(FWCPopup::onList));
-        tile("IMPORT", "macros of xdBot", {149, 102}, 130, 40, menu_selector(FWCPopup::onImport));
-        tile("EXPORT", "list of frame windows", {14, 59}, 130, 40, menu_selector(FWCPopup::onExport));
-        tile("SETTINGS", "search range and more", {149, 59}, 130, 40, menu_selector(FWCPopup::onSettings));
+        tile("RECORD", "play it from the start", {14, 188}, tileW, 40, menu_selector(FWCPopup::onRecord), g.mode == Mode::Record);
+        tile("ANALYZE", "measures every click", {second, 188}, tileW, 40, menu_selector(FWCPopup::onAnalyze));
+        tile("PLAYBACK", "counter, marks, sounds", {14, 145}, tileW, 40, menu_selector(FWCPopup::onPlay), g.mode == Mode::Play);
+        tile("STOP", "turn the bot off", {second, 145}, tileW, 40, menu_selector(FWCPopup::onStop));
+        tile("MY MACROS", "load a saved one", {14, 102}, tileW, 40, menu_selector(FWCPopup::onList));
+        tile("IMPORT", "macros of xdBot", {second, 102}, tileW, 40, menu_selector(FWCPopup::onImport));
+        tile("EXPORT", "list of frame windows", {14, 59}, tileW, 40, menu_selector(FWCPopup::onExport));
+        tile("SETTINGS", "search range and more", {second, 59}, tileW, 40, menu_selector(FWCPopup::onSettings));
 
         // frame window chart
-        box({284, 59}, 122, 169, CARD);
-        text(m_content, "FRAME WINDOWS", "bigFont.fnt", .27f, {292, 217});
+        box({chartX, 59}, chartW, 169, CARD);
+        text(m_content, "FRAME WINDOWS", "bigFont.fnt", .27f, {chartX + 8, 217});
         int const values[7] = {windows[1], windows[2], windows[3], windows[4], windows[5] + windows[6],
                                windows[7] + windows[8], windows[9]};
         char const* const names[7] = {"1", "2", "3", "4", "5-6", "7-8", "9+"};
@@ -944,24 +954,26 @@ class FWCPopup : public Popup {
         for (int value : values) top = std::max(top, value);
         for (int i = 0; i < 7; ++i) {
             float y = 194 - i * 21;
-            text(m_content, names[i], "bigFont.fnt", .26f, {310, y}, 1.f);
-            box({315, y - 3}, 62, 6, {0.16f, 0.18f, 0.26f, 1.f});
-            if (values[i]) box({315, y - 3}, std::max(2.f, 62.f * values[i] / top), 6, colors[i]);
-            text(m_content, std::to_string(values[i]), "bigFont.fnt", .26f, {401, y}, 1.f, 22);
+            text(m_content, names[i], "bigFont.fnt", .26f, {chartX + 26, y}, 1.f);
+            box({chartX + 31, y - 3}, chartW - 60, 6, {0.16f, 0.18f, 0.26f, 1.f});
+            if (values[i]) box({chartX + 31, y - 3}, std::max(2.f, (chartW - 60) * values[i] / top), 6, colors[i]);
+            text(m_content, std::to_string(values[i]), "bigFont.fnt", .26f, {chartX + chartW - 5, y}, 1.f, 22);
         }
 
-        box({14, 36}, 392, 18, {0.11f, 0.13f, 0.21f, 1.f});
+        box({14, 36}, W - 28, 18, {0.11f, 0.13f, 0.21f, 1.f});
         auto status = inputs.empty() ? std::string("No macro yet: press RECORD and play")
                                      : fmt::format("{} of {} clicks counted", counted, inputs.size());
-        text(m_content, status, "chatFont.fnt", .55f, {210, 45}, .5f);
+        text(m_content, status, "chatFont.fnt", .55f, {W / 2, 45}, .5f);
 
         auto onOff = [](char const* what, bool on) { return fmt::format("{}: {}", what, on ? "on" : "off"); };
-        tile(onOff("Overlay", overlayOn()).c_str(), "", {14, 9}, 82, 21, menu_selector(FWCPopup::onOverlay));
-        tile(onOff("Sounds", soundsOn()).c_str(), "", {100, 9}, 82, 21, menu_selector(FWCPopup::onSounds));
-        tile(onOff("Click fix", clickFixOn()).c_str(), "", {186, 9}, 92, 21, menu_selector(FWCPopup::onClickFix));
-        tile("-", "", {284, 9}, 30, 21, menu_selector(FWCPopup::onSlower));
-        text(m_content, fmt::format("x{:g}", speed()), "bigFont.fnt", .35f, {345, 20}, .5f);
-        tile("+", "", {376, 9}, 30, 21, menu_selector(FWCPopup::onFaster));
+        float const k = (W - 28) / 392;
+        auto x = [k](float design) { return 14 + (design - 14) * k; };
+        tile(onOff("Overlay", overlayOn()).c_str(), "", {x(14), 9}, 82 * k, 21, menu_selector(FWCPopup::onOverlay));
+        tile(onOff("Sounds", soundsOn()).c_str(), "", {x(100), 9}, 82 * k, 21, menu_selector(FWCPopup::onSounds));
+        tile(onOff("Click fix", clickFixOn()).c_str(), "", {x(186), 9}, 92 * k, 21, menu_selector(FWCPopup::onClickFix));
+        tile("-", "", {x(284), 9}, 30 * k, 21, menu_selector(FWCPopup::onSlower));
+        text(m_content, fmt::format("x{:g}", speed()), "bigFont.fnt", .35f, {x(345), 20}, .5f);
+        tile("+", "", {x(376), 9}, 30 * k, 21, menu_selector(FWCPopup::onFaster));
     }
 
     // rebuilt on the next frame, after the pressed button is done with its animation
@@ -971,16 +983,25 @@ class FWCPopup : public Popup {
     }
 
     bool setup(PauseLayer* pause) {
-        if (!Popup::init(420.f, 280.f)) return false;
+        auto size = CCDirector::get()->getWinSize();
+        if (!Popup::init(size.width, size.height)) return false;
+        float scale = std::min(size.width / 420.f, size.height / 280.f);
+        m_width = size.width / scale;
+        m_height = size.height / scale;
+        m_offset = (m_height - 280.f) / 2;
         m_pause = pause;
         if (m_bgSprite) m_bgSprite->setVisible(false);
+        m_root = CCNode::create();
+        m_root->setScale(scale);
+        m_root->setPosition({0, m_offset * scale});
+        m_mainLayer->addChild(m_root, 1);
         m_content = CCNode::create();
-        m_mainLayer->addChild(m_content, 1);
+        m_root->addChild(m_content, 1);
         m_tiles = CCMenu::create();
         m_tiles->setPosition({0, 0});
-        m_mainLayer->addChild(m_tiles, 2);
+        m_root->addChild(m_tiles, 2);
         if (m_closeBtn) {
-            m_closeBtn->setPosition(m_buttonMenu->convertToNodeSpace(m_mainLayer->convertToWorldSpace({396, 254})));
+            m_closeBtn->setPosition(m_buttonMenu->convertToNodeSpace(m_root->convertToWorldSpace({m_width - 22, 254})));
             m_buttonMenu->setZOrder(3);
         }
         build();
